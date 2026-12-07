@@ -1,0 +1,65 @@
+# Importación de librerias
+from pathlib import Path #manejo de rutas de carpetas y files
+import pandas as pd #manejo de dataframes
+from sqlalchemy import create_engine #conexión entre python y psql
+
+# Lectura de credenciales desde .env
+def leer_env(ruta='.env'):
+    env = {}
+    for linea in Path(ruta).read_text(encoding='utf-8').splitlines():
+        linea.strip()
+        # Ignora líneas vacías, comentarios o sin el signo '='
+        if not linea or linea.startswith("#") or '=' not in linea:
+            continue
+        clave, valor = linea.split('=', 1) #Divide solo en el primer signo '='
+        env[clave.strip()] = valor.strip()
+    return env
+
+env = leer_env()
+
+# Conexión con psql
+engine = create_engine(
+    f"postgresql+psycopg2://{env['POSTGRES_USER']}:{env['POSTGRES_PASSWORD']}"
+    f"@localhost:{env.get('POSTGRES_PORT', '5432')}/{env['POSTGRES_DB']}"
+)
+
+# Manipulación de tablas y carga de parquet a psql
+
+DATA_DIR = Path('data')
+
+# Lista de tuplas = [(nombre_en_psql, archivo_parquet, filtrar_desde_2021?), ...]
+
+TABLAS = [
+    ("plants", "core_eia__entity_plants.parquet", False),
+    ("plants_yearly", "core_eia860__scd_plants.parquet", True),
+    ("utilities_yearly", "core_eia860__scd_utilities.parquet", True),
+    ("energy_sources", "core_eia__codes_energy_sources.parquet", False),
+    ("monthly_generation_fuel", "core_eia923__monthly_generation_fuel.parquet", True),
+]
+
+for nombre_tabla, archivo, filtrar_fecha in TABLAS:
+    ruta = DATA_DIR / archivo
+
+# Verifica que el archivo exista antes de leerlo
+    if not ruta.exists():
+        print(f"[FALTA] No se encontró {ruta}")
+        continue
+
+    # Lee el archivo Parquet (usa pyarrow por debajo) y lo carga en un DataFrame
+    df = pd.read_parquet(ruta)
+
+    # Recorta el histórico desde 2021 para mantener un volumen ágil en AWS (2 GB RAM)
+    if filtrar_fecha and "report_date" in df.columns:
+        df["report_date"] = pd.to_datetime(df["report_date"])
+        df = df[df["report_date"] >= "2021-01-01"]
+
+    # Crea/reemplaza la tabla en el schema 'public' y sube los datos en lotes de 5.000 filas
+    df.to_sql(
+        nombre_tabla,
+        engine,
+        schema="public",
+        if_exists="replace",
+        index=False,      # No guarda el índice numérico automático de pandas
+        chunksize=5000,   # Inserta de a bloques para consumir menos memoria
+    )
+    print(f"[OK] {nombre_tabla}: {len(df):,} filas cargadas")
