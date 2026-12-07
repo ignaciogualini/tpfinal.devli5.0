@@ -13,6 +13,20 @@ Se utilizan 5 tablas normalizadas (`core_*`) en formato `.parquet`, que **no se 
 - `core_eia__codes_energy_sources.parquet`: catálogo de combustibles y fuentes de energía.
 - `core_eia923__monthly_generation_fuel.parquet`: generación neta y consumo de combustible mensual (relación N:N entre plantas y combustibles).
 
+## Alcance del MVP
+
+### Qué entra en la demo
+- Base de datos transaccional normalizada en **PostgreSQL** con 5 tablas de PUDL (EIA-860 y EIA-923), relación N:N entre plantas y combustibles, y registros desde **2021**.
+- Script reproducible de ingesta en Python (`cargar_datos.py`) desde archivos `.parquet`.
+- Desnormalización y creación del **modelo estrella** en un schema analítico separado (`analytics`).
+- Dashboard interactivo en **Metabase** con pestañas de KPIs, tendencias temporales, rankings y segmentación geográfica (mapa), más filtros globales.
+- Despliegue en **AWS EC2** con **Docker Compose** y acceso público por IP + Security Group.
+
+### Qué queda afuera del MVP
+- Histórico completo anterior a 2021 (recortado para ajustarse a la instancia *free tier* de 2 GB de RAM).
+- Configuración de dominio propio, certificado SSL/HTTPS y Elastic IP fija.
+- Orquestación automática de recargas periódicas (ej. Airflow/cron) y tablas adicionales de PUDL (costos de combustible o emisiones horarias CEMS).
+
 ## Flujo de carga (`.parquet` → PostgreSQL)
 El script `cargar_datos.py` lee las credenciales desde `.env`, carga los 5 archivos `.parquet` de la carpeta `data/` sin modificarlos, filtra los registros históricos desde **2021** para optimizar el consumo de recursos en la instancia EC2, y crea las tablas en el schema `public` de PostgreSQL.
 
