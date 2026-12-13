@@ -70,7 +70,19 @@ for nombre_tabla, archivo, filtrar_fecha in TABLAS:
     )
     print(f"[OK] {nombre_tabla}: {len(df):,} filas cargadas")
 
+
+## Limpieza y aplicación de constraints
 sql_limpieza_const = Path('sql/01_limpiar_y_constraints.sql').read_text(encoding='utf-8')
 with engine.begin() as conn:
     conn.execute(text(sql_limpieza_const))
 print("Limpieza y constraints aplicadas desde 01_limpiar_y_constraints.sql")
+
+
+## Creación del modelo estrella
+sql_estrella_path = Path("sql/03_modelo_estrella.sql")
+sql_estrella = sql_estrella_path.read_text(encoding="utf-8")
+
+with engine.begin() as conn:
+    conn.execute(text(sql_estrella))
+
+print(f"[OK] Modelo estrella creado desde {sql_estrella_path}")
