@@ -1,7 +1,7 @@
 # Importación de librerias
 from pathlib import Path #manejo de rutas de carpetas y files
 import pandas as pd #manejo de dataframes
-from sqlalchemy import create_engine #conexión entre python y psql
+from sqlalchemy import create_engine, text #conexión entre python y psql
 
 # Lectura de credenciales desde .env
 def leer_env(ruta='.env'):
@@ -37,6 +37,12 @@ TABLAS = [
     ("monthly_generation_fuel", "core_eia923__monthly_generation_fuel.parquet", True),
 ]
 
+with engine.begin() as conn:
+    conn.execute(text(
+        "DROP TABLE IF EXISTS public.monthly_generation_fuel, public.plants_yearly, "
+        "public.utilities_yearly, public.plants, public.energy_sources CASCADE;"
+    ))
+
 for nombre_tabla, archivo, filtrar_fecha in TABLAS:
     ruta = DATA_DIR / archivo
 
@@ -63,3 +69,8 @@ for nombre_tabla, archivo, filtrar_fecha in TABLAS:
         chunksize=5000,   # Inserta de a bloques para consumir menos memoria
     )
     print(f"[OK] {nombre_tabla}: {len(df):,} filas cargadas")
+
+sql_limpieza_const = Path('sql/01_limpiar_y_constraints.sql').read_text(encoding='utf-8')
+with engine.begin() as conn:
+    conn.execute(text(sql_limpieza_const))
+print("Limpieza y constraints aplicadas desde 01_limpiar_y_constraints.sql")

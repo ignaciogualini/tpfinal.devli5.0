@@ -1,7 +1,6 @@
--- 1. Actualiza las estadísticas de todas tus tablas
 ANALYZE;
 
--- 2. Lista todas las columnas con nulos en el schema public
+-- Lista todas las columnas con porcentaje de nulos en el schema public
 SELECT
     s.tablename AS tabla,
     s.attname AS columna,
@@ -15,20 +14,14 @@ WHERE s.schemaname = 'public'
   AND s.null_frac > 0
 ORDER BY s.tablename, s.null_frac DESC;
 
-
+-- Volumen total del esquema por cada tabla
 SELECT 'plants' AS tabla, COUNT(*) AS filas FROM public.plants
 UNION ALL SELECT 'plants_yearly', COUNT(*) FROM public.plants_yearly
 UNION ALL SELECT 'utilities_yearly', COUNT(*) FROM public.utilities_yearly
 UNION ALL SELECT 'energy_sources', COUNT(*) FROM public.energy_sources
 UNION ALL SELECT 'monthly_generation_fuel', COUNT(*) FROM public.monthly_generation_fuel;
 
-
-SELECT table_name, column_name, data_type
-FROM information_schema.columns
-WHERE table_schema = 'public'
-ORDER BY table_name, ordinal_position;
-
-
+-- Tabla con todas las constraints de cada tabla y FK entre ellas
 SELECT
     tc.table_name AS tabla,
     tc.constraint_type AS tipo,
@@ -47,12 +40,3 @@ LEFT JOIN information_schema.constraint_column_usage ccu
 WHERE tc.table_schema = 'public'
   AND tc.constraint_type IN ('PRIMARY KEY', 'FOREIGN KEY')
 ORDER BY tc.table_name, tc.constraint_type, kcu.ordinal_position;
-
-
-SELECT COUNT(*) AS huerfanos
-FROM public.plants_yearly py
-LEFT JOIN public.utilities_yearly uy
-    ON py.utility_id_eia = uy.utility_id_eia
-   AND py.report_date = uy.report_date
-WHERE py.utility_id_eia IS NOT NULL
-  AND uy.utility_id_eia IS NULL;
