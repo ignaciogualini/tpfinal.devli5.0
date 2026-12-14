@@ -1,21 +1,28 @@
-# Importación de librerias
-from pathlib import Path #manejo de rutas de carpetas y files
-import pandas as pd #manejo de dataframes
-from sqlalchemy import create_engine, text #conexión entre python y psql
+# Importación de librerías
+from pathlib import Path  # manejo de rutas de carpetas y files
+from urllib.request import urlretrieve  # descarga de archivos desde AWS S3
+import pandas as pd  # manejo de dataframes
+from sqlalchemy import create_engine, text  # conexión entre python y psql
 
 # Lectura de credenciales desde .env
 def leer_env(ruta='.env'):
     env = {}
     for linea in Path(ruta).read_text(encoding='utf-8').splitlines():
-        linea.strip()
+        linea = linea.strip()
         # Ignora líneas vacías, comentarios o sin el signo '='
         if not linea or linea.startswith("#") or '=' not in linea:
             continue
-        clave, valor = linea.split('=', 1) #Divide solo en el primer signo '='
+        clave, valor = linea.split('=', 1)  # Divide solo en el primer signo '='
         env[clave.strip()] = valor.strip()
     return env
 
 env = leer_env()
+
+# URL base del bucket S3 (solo lectura pública)
+S3_BASE_URL = env.get(
+    "S3_BASE_URL",
+    "https://bucket-tpfinaldevli.s3.us-east-2.amazonaws.com/parquet",
+).rstrip("/")
 
 # Conexión con psql
 engine = create_engine(
@@ -24,11 +31,10 @@ engine = create_engine(
 )
 
 # Manipulación de tablas y carga de parquet a psql
-
 DATA_DIR = Path('data')
+DATA_DIR.mkdir(exist_ok=True)  # Crea la carpeta data/ si no existe
 
 # Lista de tuplas = [(nombre_en_psql, archivo_parquet, filtrar_desde_2021?), ...]
-
 TABLAS = [
     ("plants", "core_eia__entity_plants.parquet", False),
     ("plants_yearly", "core_eia860__scd_plants.parquet", True),
@@ -36,6 +42,15 @@ TABLAS = [
     ("energy_sources", "core_eia__codes_energy_sources.parquet", False),
     ("monthly_generation_fuel", "core_eia923__monthly_generation_fuel.parquet", True),
 ]
+
+# Descarga automática desde AWS S3 solo si falta algún archivo en data/
+for _, archivo, _ in TABLAS:
+    ruta = DATA_DIR / archivo
+    if not ruta.exists():
+        url = f"{S3_BASE_URL}/{archivo}"
+        print(f"[S3] Descargando {archivo}...")
+        urlretrieve(url, ruta)
+        print(f"[OK] Guardado en {ruta}")
 
 with engine.begin() as conn:
     conn.execute(text(
@@ -45,11 +60,6 @@ with engine.begin() as conn:
 
 for nombre_tabla, archivo, filtrar_fecha in TABLAS:
     ruta = DATA_DIR / archivo
-
-# Verifica que el archivo exista antes de leerlo
-    if not ruta.exists():
-        print(f"[FALTA] No se encontró {ruta}")
-        continue
 
     # Lee el archivo Parquet (usa pyarrow por debajo) y lo carga en un DataFrame
     df = pd.read_parquet(ruta)
@@ -75,7 +85,7 @@ for nombre_tabla, archivo, filtrar_fecha in TABLAS:
 sql_limpieza_const = Path('sql/01_limpiar_y_constraints.sql').read_text(encoding='utf-8')
 with engine.begin() as conn:
     conn.execute(text(sql_limpieza_const))
-print("Limpieza y constraints aplicadas desde 01_limpiar_y_constraints.sql")
+print("[OK] Limpieza y constraints aplicadas desde sql/01_limpiar_y_constraints.sql")
 
 
 ## Creación del modelo estrella
