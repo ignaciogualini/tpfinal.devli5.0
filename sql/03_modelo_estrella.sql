@@ -114,8 +114,33 @@ ALTER TABLE analytics.dim_plant
     ADD CONSTRAINT pk_dim_plant PRIMARY KEY (plant_id_eia);
 
 CREATE TABLE analytics.fact_generation_fuel AS
+WITH unificado AS (
+    SELECT
+        report_date AS date_id,
+        plant_id_eia,
+        energy_source_code,
+        prime_mover_code,
+        SUM(net_generation_mwh)                  AS net_generation_mwh,
+        SUM(fuel_consumed_mmbtu)                 AS fuel_consumed_mmbtu,
+        SUM(fuel_consumed_for_electricity_mmbtu) AS fuel_consumed_for_electricity_mmbtu,
+        SUM(fuel_consumed_units)                 AS fuel_consumed_units
+    FROM (
+        SELECT
+            report_date, plant_id_eia, energy_source_code, prime_mover_code,
+            net_generation_mwh, fuel_consumed_mmbtu,
+            fuel_consumed_for_electricity_mmbtu, fuel_consumed_units
+        FROM public.monthly_generation_fuel
+        UNION ALL
+        SELECT
+            report_date, plant_id_eia, energy_source_code, prime_mover_code,
+            net_generation_mwh, fuel_consumed_mmbtu,
+            fuel_consumed_for_electricity_mmbtu, fuel_consumed_units
+        FROM public.monthly_generation_fuel_nuclear
+    ) t
+    GROUP BY report_date, plant_id_eia, energy_source_code, prime_mover_code
+)
 SELECT
-    report_date AS date_id,
+    date_id,
     plant_id_eia,
     energy_source_code,
     prime_mover_code,
@@ -123,15 +148,12 @@ SELECT
     fuel_consumed_mmbtu,
     fuel_consumed_for_electricity_mmbtu,
     fuel_consumed_units,
-    -- Heat Rate (MMBtu/MWh): menor valor = mayor eficiencia térmica
     CASE
         WHEN net_generation_mwh > 0
          AND fuel_consumed_for_electricity_mmbtu > 0
         THEN ROUND((fuel_consumed_for_electricity_mmbtu / net_generation_mwh)::numeric, 4)
         ELSE NULL
-    END                                                     AS heat_rate_mmbtu_per_mwh,
-    -- Eficiencia térmica (%) = (3.41214 MMBtu/MWh * MWh / MMBtu) * 100
-    -- Se filtran valores > 100% por anomalías puntuales de cogeneración/reporte
+    END AS heat_rate_mmbtu_per_mwh,
     CASE
         WHEN net_generation_mwh > 0
          AND fuel_consumed_for_electricity_mmbtu > 0
@@ -139,7 +161,7 @@ SELECT
         THEN ROUND(((3.41214 * net_generation_mwh / fuel_consumed_for_electricity_mmbtu) * 100)::numeric, 2)
         ELSE NULL
     END AS thermal_efficiency_pct
-FROM public.monthly_generation_fuel;
+FROM unificado;
 
 ALTER TABLE analytics.fact_generation_fuel
     ADD CONSTRAINT pk_fact_generation_fuel

@@ -120,4 +120,17 @@ ALTER TABLE public.monthly_generation_fuel
     ADD CONSTRAINT fk_mgf_energy_source
         FOREIGN KEY (energy_source_code) REFERENCES public.energy_sources (code);
 
+
+ALTER TABLE public.monthly_generation_fuel_nuclear
+	ALTER COLUMN report_date TYPE date USING report_date::date;
+
+ALTER TABLE public.monthly_generation_fuel_nuclear
+	ADD CONSTRAINT pk_monthly_generation_fuel_nuclear
+		PRIMARY KEY (report_date, plant_id_eia, nuclear_unit_id, energy_source_code, prime_mover_code),
+	ADD CONSTRAINT fk_mgfn_plant
+		FOREIGN KEY (plant_id_eia) REFERENCES public.plants (plant_id_eia),
+	ADD CONSTRAINT fk_mgfn_energy_source
+		FOREIGN KEY (energy_source_code) REFERENCES public.energy_sources (code);
+
+		
 ANALYZE;

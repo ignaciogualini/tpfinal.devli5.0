@@ -41,6 +41,7 @@ TABLAS = [
     ("utilities_yearly", "core_eia860__scd_utilities.parquet", True),
     ("energy_sources", "core_eia__codes_energy_sources.parquet", False),
     ("monthly_generation_fuel", "core_eia923__monthly_generation_fuel.parquet", True),
+    ("monthly_generation_fuel_nuclear", "core_eia923__monthly_generation_fuel_nuclear.parquet", True),
 ]
 
 # Descarga automática desde AWS S3 solo si falta algún archivo en data/
@@ -54,7 +55,8 @@ for _, archivo, _ in TABLAS:
 
 with engine.begin() as conn:
     conn.execute(text(
-        "DROP TABLE IF EXISTS public.monthly_generation_fuel, public.plants_yearly, "
+        "DROP TABLE IF EXISTS public.monthly_generation_fuel_nuclear, "
+        "public.monthly_generation_fuel, public.plants_yearly, "
         "public.utilities_yearly, public.plants, public.energy_sources CASCADE;"
     ))
 
